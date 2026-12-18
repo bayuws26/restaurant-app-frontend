@@ -3,11 +3,32 @@
     <div class="card shadow-lg border-0" style="max-width: 430px; width: 100%;">
       <div class="card-body p-4 p-md-5">
         <div class="text-center mb-4">
-          <div class="bg-warning text-dark rounded-circle d-inline-flex align-items-center justify-content-center mb-3" style="width: 64px; height: 64px;">
-            <i class="bi bi-shop fs-2"></i>
+          <div v-if="!settingsState.loaded" class="py-4 text-muted">
+            <div class="spinner-border text-primary mb-2" role="status"></div>
+            <div class="small">Memuat profil restoran...</div>
           </div>
-          <h4 class="fw-bold mb-1">RestoPOS System</h4>
-          <p class="text-muted small">Silakan masuk menggunakan akun staf Anda</p>
+          <template v-else>
+            <img
+              v-if="settingsState.logo_url"
+              :src="settingsState.logo_url"
+              alt="Logo Resto"
+              class="rounded-circle border shadow-sm mb-3 bg-white p-1"
+              style="width: 72px; height: 72px; object-fit: contain;"
+            />
+            <div
+              v-else
+              class="bg-warning text-dark rounded-circle d-inline-flex align-items-center justify-content-center mb-3"
+              style="width: 64px; height: 64px;"
+            >
+              <i class="bi bi-shop fs-2"></i>
+            </div>
+            <h4 class="fw-bold mb-1">{{ settingsState.restaurant_name }}</h4>
+            <p class="text-muted small mb-0">{{ settingsState.tagline || 'Silakan masuk menggunakan akun staf Anda' }}</p>
+          </template>
+        </div>
+
+        <div v-if="expiredNotice" class="alert alert-warning py-2 small">
+          <i class="bi bi-clock-history me-1"></i> Sesi Anda berakhir otomatis karena tidak ada aktivitas selama 2 jam. Silakan masuk kembali.
         </div>
 
         <div v-if="errorMessage" class="alert alert-danger py-2 small">
@@ -51,7 +72,7 @@
           </button>
         </form>
 
-        <!-- Tombol Cepat Akun Demo (Untuk Memudahkan Pengujian) -->
+        <!-- Tombol Cepat Akun Demo -->
         <div class="mt-4 pt-3 border-top">
           <p class="text-muted text-center mb-2" style="font-size: 0.78rem;">
             Isi Cepat Akun Demo (Password: <code>password123</code>):
@@ -69,13 +90,16 @@
 </template>
 
 <script setup>
-import { reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { reactive, ref, onMounted } from 'vue';
+import { useRouter, useRoute } from 'vue-router';
 import api from '../services/api';
 import { useAuth } from '../stores/auth';
+import { useSettings } from '../stores/settings';
 
 const router = useRouter();
+const route = useRoute();
 const { setAuth, getHomeRouteByRole } = useAuth();
+const { settingsState, fetchSettings } = useSettings();
 
 const form = reactive({
   email: '',
@@ -84,6 +108,7 @@ const form = reactive({
 
 const loading = ref(false);
 const errorMessage = ref('');
+const expiredNotice = ref(route.query.expired === '1');
 
 const fillDemo = (email) => {
   form.email = email;
@@ -107,4 +132,8 @@ const handleLogin = async () => {
     loading.value = false;
   }
 };
+
+onMounted(() => {
+  fetchSettings();
+});
 </script>

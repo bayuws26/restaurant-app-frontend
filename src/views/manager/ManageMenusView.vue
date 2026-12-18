@@ -14,18 +14,38 @@
                 type="text"
                 class="form-control form-control-sm"
                 placeholder="Nama kategori baru..."
+                :disabled="savingCategory"
                 required
               />
-              <button class="btn btn-primary btn-sm" type="submit">
+              <button class="btn btn-primary btn-sm" type="submit" :disabled="savingCategory">
+                <span v-if="savingCategory" class="spinner-border spinner-border-sm me-1"></span>
                 {{ editingCategoryId ? 'Update' : 'Tambah' }}
               </button>
-              <button v-if="editingCategoryId" @click="cancelEditCategory" type="button" class="btn btn-secondary btn-sm">
+              <button
+                v-if="editingCategoryId"
+                @click="cancelEditCategory"
+                type="button"
+                class="btn btn-secondary btn-sm"
+                :disabled="savingCategory"
+              >
                 Batal
               </button>
             </div>
           </form>
 
-          <ul class="list-group list-group-flush">
+          <!-- Loading Kategori -->
+          <div v-if="loadingCategories" class="text-center text-muted py-4 small">
+            <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+            Memuat kategori...
+          </div>
+
+          <!-- Kosong Kategori -->
+          <div v-else-if="categories.length === 0" class="text-center text-muted py-3 small">
+            Belum ada kategori menu.
+          </div>
+
+          <!-- Daftar Kategori -->
+          <ul v-else class="list-group list-group-flush">
             <li
               v-for="cat in categories"
               :key="cat.id"
@@ -90,10 +110,16 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-if="menus.length === 0">
+                <tr v-if="loadingMenus">
+                  <td colspan="5" class="text-center text-muted py-4">
+                    <span class="spinner-border spinner-border-sm text-primary me-2"></span>
+                    Memuat daftar menu...
+                  </td>
+                </tr>
+                <tr v-else-if="menus.length === 0">
                   <td colspan="5" class="text-center text-muted py-3">Tidak ada data menu.</td>
                 </tr>
-                <tr v-for="menu in menus" :key="menu.id">
+                <tr v-else v-for="menu in menus" :key="menu.id">
                   <td>
                     <div class="fw-semibold">{{ menu.name }}</div>
                     <div class="text-muted" style="font-size: 0.75rem;">{{ menu.description }}</div>
@@ -105,7 +131,9 @@
                       @click="toggleAvailability(menu)"
                       class="btn btn-sm"
                       :class="menu.is_available ? 'btn-success' : 'btn-outline-secondary'"
+                      :disabled="togglingId === menu.id"
                     >
+                      <span v-if="togglingId === menu.id" class="spinner-border spinner-border-sm me-1"></span>
                       {{ menu.is_available ? 'Tersedia' : 'Habis' }}
                     </button>
                   </td>
@@ -123,7 +151,7 @@
           </div>
 
           <!-- Pagination -->
-          <nav v-if="pagination.last_page > 1" class="d-flex justify-content-end">
+          <nav v-if="!loadingMenus && pagination.last_page > 1" class="d-flex justify-content-end">
             <ul class="pagination pagination-sm mb-0">
               <li
                 v-for="page in pagination.last_page"
@@ -174,8 +202,13 @@
               </div>
             </div>
             <div class="col-12 text-end">
-              <button type="button" @click="showMenuForm = false" class="btn btn-secondary me-2">Batal</button>
-              <button type="submit" class="btn btn-primary">Simpan Menu</button>
+              <button type="button" @click="showMenuForm = false" class="btn btn-secondary me-2" :disabled="savingMenu">
+                Batal
+              </button>
+              <button type="submit" class="btn btn-primary" :disabled="savingMenu">
+                <span v-if="savingMenu" class="spinner-border spinner-border-sm me-1"></span>
+                Simpan Menu
+              </button>
             </div>
           </form>
         </div>
@@ -193,6 +226,12 @@ const menus = ref([]);
 const pagination = reactive({ current_page: 1, last_page: 1 });
 const filters = reactive({ search: '', category_id: '' });
 
+const loadingCategories = ref(true);
+const loadingMenus = ref(true);
+const savingCategory = ref(false);
+const savingMenu = ref(false);
+const togglingId = ref(null);
+
 const categoryForm = reactive({ name: '' });
 const editingCategoryId = ref(null);
 
@@ -207,20 +246,35 @@ const menuForm = reactive({
 });
 
 const fetchCategories = async () => {
-  const res = await api.get('/categories');
-  categories.value = res.data.data;
+  loadingCategories.value = true;
+  try {
+    const res = await api.get('/categories');
+    categories.value = res.data.data;
+  } catch (err) {
+    console.error('Gagal memuat kategori:', err);
+  } finally {
+    loadingCategories.value = false;
+  }
 };
 
 const fetchMenus = async (page = 1) => {
-  const res = await api.get('/menus', {
-    params: { page, per_page: 8, search: filters.search, category_id: filters.category_id },
-  });
-  menus.value = res.data.data.data;
-  pagination.current_page = res.data.data.current_page;
-  pagination.last_page = res.data.data.last_page;
+  loadingMenus.value = true;
+  try {
+    const res = await api.get('/menus', {
+      params: { page, per_page: 8, search: filters.search, category_id: filters.category_id },
+    });
+    menus.value = res.data.data.data;
+    pagination.current_page = res.data.data.current_page;
+    pagination.last_page = res.data.data.last_page;
+  } catch (err) {
+    console.error('Gagal memuat daftar menu:', err);
+  } finally {
+    loadingMenus.value = false;
+  }
 };
 
 const saveCategory = async () => {
+  savingCategory.value = true;
   try {
     if (editingCategoryId.value) {
       await api.put(`/categories/${editingCategoryId.value}`, categoryForm);
@@ -229,9 +283,11 @@ const saveCategory = async () => {
     }
     categoryForm.name = '';
     editingCategoryId.value = null;
-    fetchCategories();
+    await fetchCategories();
   } catch (err) {
     alert(err.response?.data?.message || 'Gagal menyimpan kategori');
+  } finally {
+    savingCategory.value = false;
   }
 };
 
@@ -249,7 +305,7 @@ const deleteCategory = async (id) => {
   if (!confirm('Hapus kategori ini?')) return;
   try {
     await api.delete(`/categories/${id}`);
-    fetchCategories();
+    await fetchCategories();
   } catch (err) {
     alert(err.response?.data?.message || 'Gagal menghapus kategori');
   }
@@ -279,6 +335,7 @@ const openMenuModal = (menu = null) => {
 };
 
 const saveMenu = async () => {
+  savingMenu.value = true;
   try {
     if (menuForm.id) {
       await api.put(`/menus/${menuForm.id}`, menuForm);
@@ -286,31 +343,46 @@ const saveMenu = async () => {
       await api.post('/menus', menuForm);
     }
     showMenuForm.value = false;
-    fetchMenus(pagination.current_page);
-    fetchCategories();
+    await Promise.all([
+      fetchMenus(pagination.current_page),
+      fetchCategories(),
+    ]);
   } catch (err) {
     alert(err.response?.data?.message || 'Gagal menyimpan menu');
+  } finally {
+    savingMenu.value = false;
   }
 };
 
 const toggleAvailability = async (menu) => {
-  await api.patch(`/menus/${menu.id}/toggle-availability`);
-  fetchMenus(pagination.current_page);
+  togglingId.value = menu.id;
+  try {
+    await api.patch(`/menus/${menu.id}/toggle-availability`);
+    await fetchMenus(pagination.current_page);
+  } catch (err) {
+    alert(err.response?.data?.message || 'Gagal mengubah status menu');
+  } finally {
+    togglingId.value = null;
+  }
 };
 
 const deleteMenu = async (id) => {
   if (!confirm('Hapus menu ini?')) return;
   try {
     await api.delete(`/menus/${id}`);
-    fetchMenus(pagination.current_page);
-    fetchCategories();
+    await Promise.all([
+      fetchMenus(pagination.current_page),
+      fetchCategories(),
+    ]);
   } catch (err) {
     alert(err.response?.data?.message || 'Gagal menghapus menu');
   }
 };
 
 onMounted(() => {
-  fetchCategories();
-  fetchMenus();
+  Promise.all([
+    fetchCategories(),
+    fetchMenus(),
+  ]);
 });
 </script>

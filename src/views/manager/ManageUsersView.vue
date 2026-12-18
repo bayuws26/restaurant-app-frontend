@@ -9,15 +9,15 @@
           <form @submit.prevent="saveUser">
             <div class="mb-2">
               <label class="form-label small fw-semibold">Nama Lengkap</label>
-              <input v-model="form.name" type="text" class="form-control form-control-sm" required />
+              <input v-model="form.name" type="text" class="form-control form-control-sm" :disabled="savingUser" required />
             </div>
             <div class="mb-2">
               <label class="form-label small fw-semibold">Email</label>
-              <input v-model="form.email" type="email" class="form-control form-control-sm" required />
+              <input v-model="form.email" type="email" class="form-control form-control-sm" :disabled="savingUser" required />
             </div>
             <div class="mb-2">
               <label class="form-label small fw-semibold">Role / Jabatan</label>
-              <select v-model="form.role" class="form-select form-select-sm" required>
+              <select v-model="form.role" class="form-select form-select-sm" :disabled="savingUser" required>
                 <option value="waitress">Waitress (Pelayan)</option>
                 <option value="chef">Chef (Koki)</option>
                 <option value="cashier">Cashier (Kasir)</option>
@@ -28,14 +28,19 @@
               <label class="form-label small fw-semibold">
                 Password {{ form.id ? '(Kosongkan jika tidak diubah)' : '' }}
               </label>
-              <input v-model="form.password" type="password" class="form-control form-control-sm" :required="!form.id" />
+              <input v-model="form.password" type="password" class="form-control form-control-sm" :disabled="savingUser" :required="!form.id" />
             </div>
             <div class="form-check mb-3">
-              <input v-model="form.is_active" class="form-check-input" type="checkbox" id="activeUser" />
+              <input v-model="form.is_active" class="form-check-input" type="checkbox" id="activeUser" :disabled="savingUser" />
               <label class="form-check-label small" for="activeUser">Akun Aktif</label>
             </div>
-            <button type="submit" class="btn btn-primary btn-sm w-100">Simpan Staf</button>
-            <button v-if="form.id" @click="resetForm" type="button" class="btn btn-secondary btn-sm w-100 mt-1">Batal</button>
+            <button type="submit" class="btn btn-primary btn-sm w-100" :disabled="savingUser">
+              <span v-if="savingUser" class="spinner-border spinner-border-sm me-1"></span>
+              Simpan Staf
+            </button>
+            <button v-if="form.id" @click="resetForm" type="button" class="btn btn-secondary btn-sm w-100 mt-1" :disabled="savingUser">
+              Batal
+            </button>
           </form>
         </div>
       </div>
@@ -45,7 +50,7 @@
       <div class="card border-0 shadow-sm">
         <div class="card-header bg-white fw-bold">Daftar Akun Staf Rumah Makan</div>
         <div class="card-body table-responsive">
-          <table class="table table-hover align-middle small">
+          <table class="table table-hover align-middle small mb-0">
             <thead class="table-light">
               <tr>
                 <th>Nama</th>
@@ -56,7 +61,16 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="user in users" :key="user.id">
+              <tr v-if="loadingUsers">
+                <td colspan="5" class="text-center text-muted py-4">
+                  <span class="spinner-border spinner-border-sm text-primary me-2"></span>
+                  Memuat daftar akun staf...
+                </td>
+              </tr>
+              <tr v-else-if="users.length === 0">
+                <td colspan="5" class="text-center text-muted py-3">Belum ada akun staf terdaftar.</td>
+              </tr>
+              <tr v-else v-for="user in users" :key="user.id">
                 <td class="fw-semibold">{{ user.name }}</td>
                 <td>{{ user.email }}</td>
                 <td><span class="badge bg-dark text-uppercase">{{ user.role }}</span></td>
@@ -66,7 +80,7 @@
                   </span>
                 </td>
                 <td class="text-end">
-                  <button @click="editUser(user)" class="btn btn-outline-warning btn-sm">
+                  <button @click="editUser(user)" class="btn btn-outline-warning btn-sm" :disabled="savingUser">
                     <i class="bi bi-pencil"></i> Edit
                   </button>
                 </td>
@@ -84,14 +98,24 @@ import { ref, reactive, onMounted } from 'vue';
 import api from '../../services/api';
 
 const users = ref([]);
+const loadingUsers = ref(true);
+const savingUser = ref(false);
 const form = reactive({ id: null, name: '', email: '', role: 'waitress', password: '', is_active: true });
 
 const fetchUsers = async () => {
-  const res = await api.get('/users');
-  users.value = res.data.data;
+  loadingUsers.value = true;
+  try {
+    const res = await api.get('/users');
+    users.value = res.data.data;
+  } catch (err) {
+    console.error('Gagal memuat daftar staf:', err);
+  } finally {
+    loadingUsers.value = false;
+  }
 };
 
 const saveUser = async () => {
+  savingUser.value = true;
   try {
     if (form.id) {
       await api.put(`/users/${form.id}`, form);
@@ -99,9 +123,11 @@ const saveUser = async () => {
       await api.post('/users', form);
     }
     resetForm();
-    fetchUsers();
+    await fetchUsers();
   } catch (err) {
     alert(err.response?.data?.message || 'Gagal menyimpan data staf');
+  } finally {
+    savingUser.value = false;
   }
 };
 

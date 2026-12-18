@@ -64,6 +64,12 @@ const routes = [
                 component: () => import('../views/manager/ManageUsersView.vue'),
                 meta: { roles: ['manager'] },
             },
+            {
+                path: 'manager/settings',
+                name: 'manager.settings',
+                component: () => import('../views/manager/ManageSettingsView.vue'),
+                meta: { roles: ['manager'] },
+            },
         ],
     },
     {

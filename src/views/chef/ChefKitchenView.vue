@@ -23,7 +23,7 @@
             Auto-Refresh
           </label>
         </div>
-        <button @click="fetchOrders" class="btn btn-outline-danger btn-sm" :disabled="loading">
+        <button @click="fetchOrders(false)" class="btn btn-outline-danger btn-sm" :disabled="loading">
           <span v-if="loading" class="spinner-border spinner-border-sm me-1"></span>
           <i v-else class="bi bi-arrow-clockwise me-1"></i> Refresh Sekarang
         </button>
@@ -38,7 +38,7 @@
           :class="{ active: activeFilter === 'ordered', 'bg-danger': activeFilter === 'ordered' }"
           @click="activeFilter = 'ordered'"
         >
-          <i class="bi bi-hourglass-split me-1"></i> Perlu Dimasak (Ordered)
+          <i class="bi bi-hourglass-split me-1"></i> Perlu Dimasak
           <span class="badge bg-light text-danger ms-1">{{ orderedList.length }}</span>
         </button>
       </li>
@@ -48,18 +48,25 @@
           :class="{ active: activeFilter === 'prepared', 'bg-success': activeFilter === 'prepared' }"
           @click="activeFilter = 'prepared'"
         >
-          <i class="bi bi-check2-circle me-1"></i> Siap Disajikan (Prepared)
+          <i class="bi bi-check2-circle me-1"></i> Siap Disajikan
           <span class="badge bg-light text-success ms-1">{{ preparedList.length }}</span>
         </button>
       </li>
     </ul>
 
-    <!-- Daftar Kartu Pesanan Dapur -->
-    <div v-if="displayedOrders.length === 0" class="card border-0 shadow-sm">
+    <!-- Spinner loading awal sebelum memunculkan pesan kosong -->
+    <div v-if="initialLoading" class="card border-0 shadow-sm">
+      <div class="card-body text-center py-5 text-muted">
+        <div class="spinner-border text-danger mb-2" role="status"></div>
+        <p class="mb-0">Memuat antrean masakan dapur dari database...</p>
+      </div>
+    </div>
+
+    <div v-else-if="displayedOrders.length === 0" class="card border-0 shadow-sm">
       <div class="card-body text-center py-5 text-muted">
         <i class="bi bi-emoji-smile fs-1 d-block mb-2"></i>
         <h6 class="fw-bold mb-1">
-          {{ activeFilter === 'ordered' ? 'Tidak ada antrean masakan saat ini' : 'Belum ada pesanan berstatus prepared' }}
+          {{ activeFilter === 'ordered' ? 'Tidak ada antrean masakan saat ini' : 'Belum ada pesanan selesai dimasak' }}
         </h6>
         <small>Pesanan baru dari Waitress akan otomatis muncul di layar ini.</small>
       </div>
@@ -69,23 +76,27 @@
       <div v-for="order in displayedOrders" :key="order.id" class="col-md-6 col-lg-4">
         <div
           class="card h-100 shadow-sm border-2"
-          :class="order.status === 'ordered' ? 'border-danger' : 'border-success'"
+          :class="!order.is_cooked ? 'border-danger' : 'border-success'"
         >
-          <!-- Header Kartu: Nomor Meja & Waktu Masuk -->
           <div
             class="card-header d-flex justify-content-between align-items-center text-white"
-            :class="order.status === 'ordered' ? 'bg-danger' : 'bg-success'"
+            :class="!order.is_cooked ? 'bg-danger' : 'bg-success'"
           >
             <div>
               <span class="fs-5 fw-bold">{{ order.table?.table_number }}</span>
               <span class="ms-2 badge bg-white text-dark">{{ order.customer_name }}</span>
+              <span v-if="order.status === 'already_paid'" class="ms-1 badge bg-info text-dark">ALREADY PAID</span>
             </div>
-            <span class="small fw-semibold">
-              <i class="bi bi-clock me-1"></i>{{ formatTime(order.created_at) }}
-            </span>
+            <div class="text-end lh-sm">
+              <div class="small fw-semibold">
+                <i class="bi bi-calendar-event me-1"></i>{{ formatDateTime(order.created_at) }}
+              </div>
+              <span class="badge bg-dark bg-opacity-50 mt-1" style="font-size: 0.7rem;">
+                Tunggu: {{ getElapsedMinutes(order.created_at) }}
+              </span>
+            </div>
           </div>
 
-          <!-- Isi Kartu: Daftar Menu & Catatan Masakan -->
           <div class="card-body d-flex flex-column justify-content-between">
             <div>
               <div class="d-flex justify-content-between text-muted small mb-2 pb-1 border-bottom">
@@ -93,13 +104,11 @@
                 <span>Pelayan: {{ order.waiter?.name }}</span>
               </div>
 
-              <!-- Catatan Umum Pesanan (Jika ada) -->
               <div v-if="order.notes" class="alert alert-warning py-2 px-3 small mb-3">
                 <strong><i class="bi bi-exclamation-triangle-fill me-1"></i>Catatan Order:</strong>
                 {{ order.notes }}
               </div>
 
-              <!-- Rincian Menu Aktif -->
               <ul class="list-group list-group-flush mb-3">
                 <li
                   v-for="item in getActiveItems(order.items)"
@@ -119,21 +128,20 @@
               </ul>
             </div>
 
-            <!-- Tombol Aksi Chef -->
             <div class="pt-2 border-top">
               <button
-                v-if="order.status === 'ordered'"
+                v-if="!order.is_cooked"
                 @click="markAsPrepared(order)"
                 class="btn btn-success w-100 py-2 fw-bold"
                 :disabled="processingId === order.id"
               >
                 <span v-if="processingId === order.id" class="spinner-border spinner-border-sm me-2"></span>
                 <i v-else class="bi bi-check-circle-fill me-1"></i>
-                Tandai Selesai Dimasak (Prepared)
+                Tandai Selesai Dimasak
               </button>
 
               <div v-else class="text-center text-success fw-semibold small py-1">
-                <i class="bi bi-check-all me-1"></i> Makanan sudah selesai & siap diantar ke meja
+                <i class="bi bi-check-all me-1"></i> Makanan sudah selesai & siap disajikan
               </div>
             </div>
           </div>
@@ -149,42 +157,58 @@ import api from '../../services/api';
 
 const orders = ref([]);
 const activeFilter = ref('ordered');
+const initialLoading = ref(true);
 const loading = ref(false);
 const processingId = ref(null);
 const autoRefresh = ref(true);
 const lastUpdated = ref('-');
 let pollingTimer = null;
 
-// Urutkan antrean terlama di paling depan (FIFO - First In, First Out)
 const orderedList = computed(() =>
   orders.value
-    .filter((o) => o.status === 'ordered')
+    .filter((o) => !o.is_cooked)
     .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
 );
 
 const preparedList = computed(() =>
-  orders.value.filter((o) => o.status === 'prepared')
+  orders.value.filter((o) => o.is_cooked)
 );
 
 const displayedOrders = computed(() =>
   activeFilter.value === 'ordered' ? orderedList.value : preparedList.value
 );
 
-// Hanya tampilkan item yang statusnya 'active' (abaikan item yang di-void)
 const getActiveItems = (items = []) => {
   return items.filter((item) => item.status !== 'voided');
 };
 
-const formatTime = (dateString) => {
+const formatDateTime = (dateString) => {
+  if (!dateString) return '-';
   const date = new Date(dateString);
-  return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 };
 
-const fetchOrders = async () => {
-  loading.value = true;
+const getElapsedMinutes = (dateString) => {
+  if (!dateString) return '-';
+  const diffMs = Date.now() - new Date(dateString).getTime();
+  const mins = Math.max(0, Math.floor(diffMs / 60000));
+  if (mins < 60) return `${mins} mnt`;
+  return `${Math.floor(mins / 60)}j ${mins % 60}m`;
+};
+
+const fetchOrders = async (isBackground = false) => {
+  if (!isBackground) {
+    loading.value = true;
+  }
+
   try {
     const res = await api.get('/orders', {
-      params: { status: 'active', per_page: 50 },
+      params: { kitchen_queue: 1, per_page: 50 },
     });
     orders.value = res.data.data.data;
     lastUpdated.value = new Date().toLocaleTimeString('id-ID');
@@ -192,6 +216,7 @@ const fetchOrders = async () => {
     console.error('Gagal memuat antrean dapur:', err);
   } finally {
     loading.value = false;
+    initialLoading.value = false;
   }
 };
 
@@ -200,7 +225,7 @@ const markAsPrepared = async (order) => {
   try {
     const res = await api.patch(`/orders/${order.id}/prepare`);
     alert(res.data.message);
-    await fetchOrders();
+    await fetchOrders(false);
   } catch (err) {
     alert(err.response?.data?.message || 'Gagal memperbarui status pesanan.');
   } finally {
@@ -209,12 +234,12 @@ const markAsPrepared = async (order) => {
 };
 
 onMounted(() => {
-  fetchOrders();
+  fetchOrders(false);
   pollingTimer = setInterval(() => {
     if (autoRefresh.value) {
-      fetchOrders();
+      fetchOrders(true);
     }
-  }, 10000); // Refresh setiap 10 detik
+  }, 10000);
 });
 
 onUnmounted(() => {
