@@ -13,9 +13,7 @@ dist-ssr
 *.local
 
 /vendor
-.env
 .env.backup
-.env.production
 
 # Editor directories and files
 .vscode/*
