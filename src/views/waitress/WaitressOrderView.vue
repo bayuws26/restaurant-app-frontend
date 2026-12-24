@@ -18,8 +18,8 @@
           @click="switchToActiveTab"
         >
           <i class="bi bi-list-check me-1"></i> Pesanan Aktif
-          <span v-if="activeOrders.length" class="badge bg-warning text-dark ms-1">
-            {{ activeOrders.length }}
+          <span v-if="activeOrdersCount" class="badge bg-warning text-dark ms-1">
+            {{ activeOrdersCount }}
           </span>
         </button>
       </li>
@@ -405,17 +405,16 @@ const decreaseQty = (index) => {
 };
 const removeFromCart = (index) => cart.value.splice(index, 1);
 
+const activeOrdersCount = ref(0);
+
 const fetchInitialData = async () => {
   loading.value = true;
   try {
-    const [resTables, resCategories, resMenus] = await Promise.all([
-      api.get('/tables'),
-      api.get('/categories'),
-      api.get('/menus', { params: { per_page: 100 } }),
-    ]);
-    tables.value = resTables.data.data;
-    categories.value = resCategories.data.data;
-    menus.value = resMenus.data.data.data;
+    const res = await api.get('/waitress/init');
+    tables.value = res.data.data.tables;
+    categories.value = res.data.data.categories;
+    menus.value = res.data.data.menus;
+    activeOrdersCount.value = res.data.data.active_orders_count ?? 0;
   } catch (err) {
     console.error('Gagal memuat data awal:', err);
   } finally {
@@ -428,6 +427,7 @@ const fetchActiveOrders = async () => {
   try {
     const res = await api.get('/orders', { params: { status: 'active', per_page: 50 } });
     activeOrders.value = res.data.data.data;
+    activeOrdersCount.value = res.data.data.total ?? activeOrders.value.length;
   } catch (err) {
     console.error('Gagal memuat pesanan aktif:', err);
   } finally {
@@ -526,6 +526,5 @@ const cancelOrder = async (order) => {
 
 onMounted(() => {
   fetchInitialData();
-  fetchActiveOrders();
 });
 </script>

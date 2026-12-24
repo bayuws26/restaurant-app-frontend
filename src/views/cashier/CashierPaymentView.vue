@@ -390,14 +390,16 @@ const formatDateTime = (dateString) => {
 const fetchOrders = async () => {
   loading.value = true;
   try {
-    const [resCurrent, resPrepared, resEarlyPay] = await Promise.all([
-      api.get('/orders', { params: { status: activeTab.value, per_page: 50 } }),
-      api.get('/orders', { params: { status: 'prepared', per_page: 50 } }),
-      api.get('/orders', { params: { status: 'early_pay', per_page: 50 } }),
-    ]);
-    orders.value = resCurrent.data.data.data;
-    preparedCount.value = resPrepared.data.data.total;
-    earlyPayCount.value = resEarlyPay.data.data.total;
+    const res = await api.get('/orders', {
+      params: {
+        status: activeTab.value,
+        per_page: 50,
+        with_counts: 1,
+      },
+    });
+    orders.value = res.data.data.data;
+    preparedCount.value = res.data.prepared_count ?? 0;
+    earlyPayCount.value = res.data.early_pay_count ?? 0;
   } catch (err) {
     console.error('Gagal memuat daftar tagihan:', err);
   } finally {
