@@ -14,7 +14,8 @@ dist-ssr
 
 .env
 /vendor
-.env.backup
+.env.*
+!.env.example
 
 # Editor directories and files
 .vscode/*
